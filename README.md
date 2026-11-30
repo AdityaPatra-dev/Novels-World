@@ -53,6 +53,63 @@ Built with Flutter and high-performance native audio pipelines, Novels World agg
 
 ---
 
+## 📸 Screenshots & Demo Video
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <b>🔍 Browse Sources</b><br/><br/>
+        <img src="docs/images/browse_sources.jpg" alt="Browse Sources" width="230"/>
+      </td>
+      <td align="center" width="33%">
+        <b>🌐 Global Search & Import</b><br/><br/>
+        <img src="docs/images/global_search.jpg" alt="Global Search and EPUB/PDF Import" width="230"/>
+      </td>
+      <td align="center" width="33%">
+        <b>📚 76+ Multi-Language Sources</b><br/><br/>
+        <img src="docs/images/source_selector.jpg" alt="Multi-Language Source Selector" width="230"/>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="33%">
+        <b>📖 My Library</b><br/><br/>
+        <img src="docs/images/my_library.jpg" alt="My Library" width="230"/>
+      </td>
+      <td align="center" width="33%">
+        <b>📥 Offline Downloads</b><br/><br/>
+        <img src="docs/images/offline_downloads.jpg" alt="Offline Downloads" width="230"/>
+      </td>
+      <td align="center" width="33%">
+        <b>📑 Novel Details & Chapters</b><br/><br/>
+        <img src="docs/images/novel_details.jpg" alt="Novel Details" width="230"/>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="33%">
+        <b>🎧 Audio Chapters & Resume</b><br/><br/>
+        <img src="docs/images/audio_chapters.jpg" alt="Downloaded Audio Chapters" width="230"/>
+      </td>
+      <td align="center" width="33%">
+        <b>💾 Backup & Migration (.zip)</b><br/><br/>
+        <img src="docs/images/backup_migration.jpg" alt="Backup and Migration" width="230"/>
+      </td>
+      <td align="center" width="33%">
+        <b>☁️ Profile & Cloud Sync</b><br/><br/>
+        <img src="docs/images/profile_cloud_sync.jpg" alt="Profile and Cloud Sync" width="230"/>
+      </td>
+    </tr>
+  </table>
+</div>
+
+### 🎬 Full App Demo
+
+| Video | Description | Link |
+| :--- | :--- | :---: |
+| **📱 Novels World Walkthrough** | Complete demo: browsing 76+ sources, global search, offline novel & AI audiobook downloads, backup/migration, and cloud sync. | [**▶️ Watch Demo Video**](docs/videos/novels_world_demo.mp4) |
+
+---
+
 ## 🚀 Installation & Downloads
 
 * **🌐 Launch Web App:** [https://novels-world-app.web.app](https://novels-world-app.web.app)

@@ -106,7 +106,7 @@ Built with Flutter and high-performance native audio pipelines, Novels World agg
 
 | Video | Description | Link |
 | :--- | :--- | :---: |
-| **📱 Novels World Walkthrough** | Complete demo: browsing 76+ sources, global search, offline novel & AI audiobook downloads, backup/migration, and cloud sync. | [**▶️ Watch Demo Video**](docs/videos/novels_world_demo.mp4) |
+| **📱 Novels World Walkthrough** | Complete demo: browsing 76+ sources, global search, offline novel & AI audiobook downloads, backup/migration, and cloud sync. | [**▶️ Watch Demo Video**](https://adityapatradev.web.app/projects/novels-world/demo.mp4) |
 
 ---
 

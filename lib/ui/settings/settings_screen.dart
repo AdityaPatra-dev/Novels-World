@@ -259,7 +259,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Novels-World v${AppUpdateService.currentVersion}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                      FutureBuilder<String>(
+                        future: AppUpdateService.getCurrentVersion(),
+                        initialData: AppUpdateService.currentVersion,
+                        builder: (context, snapshot) {
+                          final ver = snapshot.data ?? AppUpdateService.currentVersion;
+                          return Text(
+                            'Novels-World v$ver',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          );
+                        },
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(

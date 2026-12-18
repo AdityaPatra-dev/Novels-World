@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -127,6 +128,56 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  bool _isOpeningReader = false;
+
+  void _showFullCoverPreview() {
+    final url = _sanitizedCoverUrl;
+    if (url.isEmpty) return;
+    showDialog(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: (!kIsWeb && url.startsWith('file://'))
+                    ? Image.file(
+                        File(Uri.parse(url).toFilePath()),
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        errorBuilder: (_, _, _) => _buildPlaceholderCover(),
+                      )
+                    : Image.network(
+                        getWebProxiedImageUrl(url),
+                        headers: _imageHeaders,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        errorBuilder: (_, _, _) => _buildPlaceholderCover(),
+                      ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -687,32 +738,38 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
   }
 
   void _openReader(Chapter chapter) async {
-    final downloadService = context.read<DownloadService>();
-    final isDownloaded = !kIsWeb && downloadService.isBookDownloaded(_novel.id);
-    if ((_novel.isFullBook || _novel.sourceId == 'local_epub') &&
-        !isDownloaded &&
-        _chapters.length <= 1 &&
-        !chapter.url.contains('/text/')) {
-      await _downloadFullBook();
-      return;
-    }
-
-    final readerProvider = context.read<ReaderProvider>();
-    final initFuture = readerProvider.initializeNovelReader(
-      novel: _novel,
-      chapters: _chapters,
-      initialChapter: chapter,
-    );
-
-    if (mounted) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => const ReaderScreen()),
-      );
-      await initFuture;
-      if (mounted) {
-        _loadReadingProgress();
+    if (_isOpeningReader) return;
+    _isOpeningReader = true;
+    try {
+      final downloadService = context.read<DownloadService>();
+      final isDownloaded = !kIsWeb && downloadService.isBookDownloaded(_novel.id);
+      if ((_novel.isFullBook || _novel.sourceId == 'local_epub') &&
+          !isDownloaded &&
+          _chapters.length <= 1 &&
+          !chapter.url.contains('/text/')) {
+        await _downloadFullBook();
+        return;
       }
+
+      final readerProvider = context.read<ReaderProvider>();
+      final initFuture = readerProvider.initializeNovelReader(
+        novel: _novel,
+        chapters: _chapters,
+        initialChapter: chapter,
+      );
+
+      if (mounted) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const ReaderScreen()),
+        );
+        await initFuture;
+        if (mounted) {
+          _loadReadingProgress();
+        }
+      }
+    } finally {
+      _isOpeningReader = false;
     }
   }
 
@@ -730,39 +787,46 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
   }
 
   Future<void> _readOriginalBook() async {
-    final downloadService = context.read<DownloadService>();
-    final isDownloaded = !kIsWeb && downloadService.isBookDownloaded(_novel.id);
-    if (!isDownloaded && _chapters.length <= 1) {
-      await _downloadFullBook();
-      if (!mounted) return;
-    }
-
+    if (_isOpeningReader) return;
+    _isOpeningReader = true;
     try {
-      final appDocDir = await getApplicationDocumentsDirectory();
-      final bookDir = Directory('${appDocDir.path}/imported_novels/${_novel.id}');
-      final docPdf = File('${bookDir.path}/document.pdf');
-      final pagesDir = Directory('${bookDir.path}/pages');
-
-      if (await bookDir.exists() && (await docPdf.exists() || await pagesDir.exists())) {
+      final downloadService = context.read<DownloadService>();
+      final isDownloaded = !kIsWeb && downloadService.isBookDownloaded(_novel.id);
+      if (!isDownloaded && _chapters.length <= 1) {
+        await _downloadFullBook();
         if (!mounted) return;
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => OriginalBookReaderScreen(
-              novel: _novel,
-              bookDirectory: bookDir,
-            ),
-          ),
-        );
-        if (mounted) {
-          _loadReadingProgress();
-        }
-        return;
       }
-    } catch (_) {}
 
-    if (_chapters.isNotEmpty) {
-      _openReader(_lastReadChapter ?? EpubService.getFirstNarrativeChapter(_chapters));
+      try {
+        final appDocDir = await getApplicationDocumentsDirectory();
+        final bookDir = Directory('${appDocDir.path}/imported_novels/${_novel.id}');
+        final docPdf = File('${bookDir.path}/document.pdf');
+        final pagesDir = Directory('${bookDir.path}/pages');
+
+        if (await bookDir.exists() && (await docPdf.exists() || await pagesDir.exists())) {
+          if (!mounted) return;
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => OriginalBookReaderScreen(
+                novel: _novel,
+                bookDirectory: bookDir,
+              ),
+            ),
+          );
+          if (mounted) {
+            _loadReadingProgress();
+          }
+          return;
+        }
+      } catch (_) {}
+
+      if (_chapters.isNotEmpty) {
+        _isOpeningReader = false;
+        _openReader(_lastReadChapter ?? EpubService.getFirstNarrativeChapter(_chapters));
+      }
+    } finally {
+      _isOpeningReader = false;
     }
   }
 
@@ -886,24 +950,31 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                 fit: StackFit.expand,
                 children: [
                   if (_sanitizedCoverUrl.isNotEmpty)
-                    ((!kIsWeb && _sanitizedCoverUrl.startsWith('file://'))
-                        ? Image.file(
-                            File(Uri.parse(_sanitizedCoverUrl).toFilePath()),
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(color: Colors.black87),
-                          )
-                        : Image.network(
-                            getWebProxiedImageUrl(_sanitizedCoverUrl),
-                            headers: _imageHeaders,
-                            fit: BoxFit.cover,
-                            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                              if (wasSynchronouslyLoaded || frame != null) {
-                                return child;
-                              }
-                              return Container(color: Colors.black87);
-                            },
-                            errorBuilder: (context, error, stackTrace) => Container(color: Colors.black87),
-                          ))
+                    ClipRect(
+                      child: ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: (!kIsWeb && _sanitizedCoverUrl.startsWith('file://'))
+                            ? Image.file(
+                                File(Uri.parse(_sanitizedCoverUrl).toFilePath()),
+                                fit: BoxFit.cover,
+                                filterQuality: FilterQuality.medium,
+                                errorBuilder: (context, error, stackTrace) => Container(color: Colors.black87),
+                              )
+                            : Image.network(
+                                getWebProxiedImageUrl(_sanitizedCoverUrl),
+                                headers: _imageHeaders,
+                                fit: BoxFit.cover,
+                                filterQuality: FilterQuality.medium,
+                                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                                  if (wasSynchronouslyLoaded || frame != null) {
+                                    return child;
+                                  }
+                                  return Container(color: Colors.black87);
+                                },
+                                errorBuilder: (context, error, stackTrace) => Container(color: Colors.black87),
+                              ),
+                      ),
+                    )
                   else
                     Container(
                       decoration: const BoxDecoration(
@@ -945,31 +1016,37 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 100,
-                            height: 140,
-                            child: _sanitizedCoverUrl.isNotEmpty
-                                ? ((!kIsWeb && _sanitizedCoverUrl.startsWith('file://'))
-                                    ? Image.file(
-                                        File(Uri.parse(_sanitizedCoverUrl).toFilePath()),
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stackTrace) => _buildPlaceholderCover(),
-                                      )
-                                    : Image.network(
-                                        getWebProxiedImageUrl(_sanitizedCoverUrl),
-                                        headers: _imageHeaders,
-                                        fit: BoxFit.cover,
-                                        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                                          if (wasSynchronouslyLoaded || frame != null) {
-                                            return child;
-                                          }
-                                          return _buildPlaceholderCover();
-                                        },
-                                        errorBuilder: (context, error, stackTrace) => _buildPlaceholderCover(),
-                                      ))
-                                : _buildPlaceholderCover(),
+                        GestureDetector(
+                          onTap: _sanitizedCoverUrl.isNotEmpty ? _showFullCoverPreview : null,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              width: 100,
+                              height: 140,
+                              color: const Color(0xFF161622),
+                              child: _sanitizedCoverUrl.isNotEmpty
+                                  ? ((!kIsWeb && _sanitizedCoverUrl.startsWith('file://'))
+                                      ? Image.file(
+                                          File(Uri.parse(_sanitizedCoverUrl).toFilePath()),
+                                          fit: BoxFit.contain,
+                                          filterQuality: FilterQuality.high,
+                                          errorBuilder: (context, error, stackTrace) => _buildPlaceholderCover(),
+                                        )
+                                      : Image.network(
+                                          getWebProxiedImageUrl(_sanitizedCoverUrl),
+                                          headers: _imageHeaders,
+                                          fit: BoxFit.contain,
+                                          filterQuality: FilterQuality.high,
+                                          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                                            if (wasSynchronouslyLoaded || frame != null) {
+                                              return child;
+                                            }
+                                            return _buildPlaceholderCover();
+                                          },
+                                          errorBuilder: (context, error, stackTrace) => _buildPlaceholderCover(),
+                                        ))
+                                  : _buildPlaceholderCover(),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 16),

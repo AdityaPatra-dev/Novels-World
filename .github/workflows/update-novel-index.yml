@@ -1,0 +1,55 @@
+name: Update Weekly Novel Search Index
+
+on:
+  schedule:
+    # Every Sunday at 03:00 UTC
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      popular_pages:
+        description: 'Popular pages per source (2x for top/favourite sources)'
+        required: false
+        default: '5'
+      latest_pages:
+        description: 'Newly updated pages per source'
+        required: false
+        default: '3'
+
+permissions:
+  contents: write
+
+jobs:
+  build-index:
+    name: Build & Publish Novel Search Index
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Crawl all sources and build compressed index
+        env:
+          INDEX_POPULAR_PAGES: ${{ github.event.inputs.popular_pages || '5' }}
+          INDEX_LATEST_PAGES: ${{ github.event.inputs.latest_pages || '3' }}
+          INDEX_CONCURRENCY: '10'
+        run: flutter test tool/build_novel_index.dart
+
+      - name: Publish index to rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: novel-index-latest
+          name: Weekly Novel Search Index
+          body: |
+            Automated weekly multi-source novel index (popular, newly updated, and all-time favourite novel sources).
+          prerelease: false
+          files: |
+            build/novel_index.json.gz
+            build/novel_index_meta.json

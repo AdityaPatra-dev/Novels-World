@@ -13,11 +13,22 @@ class NovelCard extends StatelessWidget {
   final Novel novel;
   final VoidCallback onTap;
 
+  static DateTime? _lastTapTime;
+
   const NovelCard({
     super.key,
     required this.novel,
     required this.onTap,
   });
+
+  void _handleGuardedTap() {
+    final now = DateTime.now();
+    if (_lastTapTime != null && now.difference(_lastTapTime!).inMilliseconds < 350) {
+      return;
+    }
+    _lastTapTime = now;
+    onTap();
+  }
 
   String get _sanitizedCoverUrl {
     var url = novel.coverUrl.trim();
@@ -51,7 +62,7 @@ class NovelCard extends StatelessWidget {
     final cleanUrl = _sanitizedCoverUrl;
 
     return InkWell(
-      onTap: onTap,
+      onTap: _handleGuardedTap,
       borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,12 +81,14 @@ class NovelCard extends StatelessWidget {
                             ? Image.file(
                                 File(Uri.parse(cleanUrl).toFilePath()),
                                 fit: BoxFit.cover,
+                                cacheWidth: 360,
                                 errorBuilder: (context, error, stackTrace) => _buildPlaceholder(),
                               )
                             : Image.network(
                                 getWebProxiedImageUrl(cleanUrl),
                                 headers: _imageHeaders,
                                 fit: BoxFit.cover,
+                                cacheWidth: 360,
                                 frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
                                   if (wasSynchronouslyLoaded || frame != null) {
                                     return child;

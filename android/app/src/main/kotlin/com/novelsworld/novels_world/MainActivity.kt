@@ -30,35 +30,44 @@ class MainActivity : AudioServiceActivity() {
 
         // App Updater channel
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL).setMethodCallHandler { call, result ->
-            if (call.method == "installApk") {
-                val filePath = call.argument<String>("filePath")
-                if (filePath != null) {
+            when (call.method) {
+                "getAppVersion" -> {
                     try {
-                        val file = File(filePath)
-                        if (!file.exists()) {
-                            result.error("FILE_NOT_FOUND", "APK file does not exist at $filePath", null)
-                            return@setMethodCallHandler
-                        }
-                        val uri = FileProvider.getUriForFile(
-                            this,
-                            "${applicationContext.packageName}.fileprovider",
-                            file
-                        )
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                        result.success(true)
+                        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                        result.success(packageInfo.versionName ?: "1.8.1")
                     } catch (e: Exception) {
-                        result.error("INSTALL_ERROR", e.message, null)
+                        result.error("VERSION_ERROR", e.message, null)
                     }
-                } else {
-                    result.error("INVALID_ARGUMENT", "File path cannot be null", null)
                 }
-            } else {
-                result.notImplemented()
+                "installApk" -> {
+                    val filePath = call.argument<String>("filePath")
+                    if (filePath != null) {
+                        try {
+                            val file = File(filePath)
+                            if (!file.exists()) {
+                                result.error("FILE_NOT_FOUND", "APK file does not exist at $filePath", null)
+                                return@setMethodCallHandler
+                            }
+                            val uri = FileProvider.getUriForFile(
+                                this,
+                                "${applicationContext.packageName}.fileprovider",
+                                file
+                            )
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("INSTALL_ERROR", e.message, null)
+                        }
+                    } else {
+                        result.error("INVALID_ARGUMENT", "File path cannot be null", null)
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
 

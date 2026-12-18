@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/models/novel.dart';
 import '../../core/services/epub_service.dart';
 import '../../data/storage_service.dart';
 import '../../providers/library_provider.dart';
@@ -22,16 +23,32 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   int _selectedFilter = 0; // 0 = All, 1 = Reading, 2 = Downloaded, 3 = Completed
   final StorageService _storageService = StorageService();
+  final Set<String> _downloadedNovelIds = {};
+  int _lastNovelCount = -1;
+
+  void _refreshDownloadedNovelIds(List<Novel> novels) {
+    if (kIsWeb) return;
+    _lastNovelCount = novels.length;
+    final ids = <String>{};
+    for (final n in novels) {
+      if (n.isFullBook || n.sourceId == 'local_epub' || _storageService.getDownloadedChapterIds(n.id).isNotEmpty) {
+        ids.add(n.id);
+      }
+    }
+    _downloadedNovelIds
+      ..clear()
+      ..addAll(ids);
+  }
 
   @override
   Widget build(BuildContext context) {
     final libraryProvider = context.watch<LibraryProvider>();
     final allNovels = libraryProvider.novels;
+    if (_lastNovelCount != allNovels.length) {
+      _refreshDownloadedNovelIds(allNovels);
+    }
 
-    final downloadedNovels = allNovels.where((n) {
-      if (n.isFullBook || n.sourceId == 'local_epub') return true;
-      return _storageService.getDownloadedChapterIds(n.id).isNotEmpty;
-    }).toList();
+    final downloadedNovels = allNovels.where((n) => _downloadedNovelIds.contains(n.id)).toList();
 
     final booksCount = allNovels.where((n) => n.isFullBook || n.sourceId == 'local_epub').length;
 
@@ -39,7 +56,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (_selectedFilter == 1) {
         return n.lastReadChapterId != null;
       } else if (_selectedFilter == 2) {
-        return n.isFullBook || n.sourceId == 'local_epub' || _storageService.getDownloadedChapterIds(n.id).isNotEmpty;
+        return _downloadedNovelIds.contains(n.id);
       } else if (_selectedFilter == 3) {
         return n.status == 'COMPLETED';
       } else if (_selectedFilter == 4) {

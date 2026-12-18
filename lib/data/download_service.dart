@@ -65,6 +65,7 @@ class DownloadService extends ChangeNotifier {
   bool _isPaused = false;
 
   final Set<String> _downloadedChapterIds = {};
+  final Map<String, bool> _bookDownloadedCache = {};
 
   DownloadService(this._storage) {
     _initDownloadedSet();
@@ -109,20 +110,34 @@ class DownloadService extends ChangeNotifier {
     if (kIsWeb) return false;
     // Check if book exists in completed tasks
     if (_bookTasks.any((t) => t.novel.id == novelId && t.status == DownloadStatus.completed)) {
+      _bookDownloadedCache[novelId] = true;
       return true;
     }
-    // Check if imported files physically exist on device
+    final cached = _bookDownloadedCache[novelId];
+    if (cached != null) return cached;
+    // Check if imported files physically exist on device (once, then cached)
+    var exists = false;
     try {
       final dir = Directory('${_storage.appStorageDirectory.path}/imported_novels/$novelId');
       if (dir.existsSync() && (dir.listSync().isNotEmpty)) {
-        return true;
+        exists = true;
       }
     } catch (_) {}
-    return false;
+    _bookDownloadedCache[novelId] = exists;
+    return exists;
+  }
+
+  void invalidateBookCache([String? novelId]) {
+    if (novelId != null) {
+      _bookDownloadedCache.remove(novelId);
+    } else {
+      _bookDownloadedCache.clear();
+    }
   }
 
   void removeBookTask(String novelId) {
     _bookTasks.removeWhere((t) => t.novel.id == novelId);
+    _bookDownloadedCache.remove(novelId);
     notifyListeners();
   }
 
@@ -459,6 +474,7 @@ class DownloadService extends ChangeNotifier {
     }
     _queue.removeWhere((t) => t.novel.id == novelId);
     _bookTasks.removeWhere((t) => t.novel.id == novelId);
+    _bookDownloadedCache.remove(novelId);
     await _storage.removeDownloadedNovel(novelId);
     notifyListeners();
   }

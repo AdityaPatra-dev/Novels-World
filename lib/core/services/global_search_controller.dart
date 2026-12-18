@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/novel.dart';
 import '../../extractors/novel_source.dart';
 import '../../extractors/source_registry.dart';
+import 'local_novel_index_service.dart';
 
 /// Search scope for filtering or prioritizing sources before dispatch.
 enum GlobalSearchScope {
@@ -497,6 +498,10 @@ class GlobalSearchController extends ValueNotifier<GlobalSearchState> {
         groupedMatches: List.unmodifiable(sortedMatches),
       );
       value = finalState;
+
+      if (novelsAccumulator.isNotEmpty) {
+        LocalNovelIndexService.instance.ingestNovels(novelsAccumulator);
+      }
 
       final hasHealthyResult = resultsAccumulator.any((r) => r.isSuccess);
       if (targetSources == null && hasHealthyResult) {

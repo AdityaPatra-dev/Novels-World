@@ -283,6 +283,27 @@ class _OriginalBookReaderScreenState extends State<OriginalBookReaderScreen> {
 
   Widget _buildSinglePage(String path, int index) {
     final file = File(path);
+    final errorPlaceholder = Container(
+      height: 300,
+      alignment: Alignment.center,
+      child: Text(
+        'Page ${index + 1} unavailable',
+        style: const TextStyle(color: Colors.white54),
+      ),
+    );
+
+    if (_readerMode == OriginalBookReaderMode.continuousVertical) {
+      return SizedBox(
+        width: MediaQuery.of(context).size.width,
+        child: Image.file(
+          file,
+          fit: BoxFit.fitWidth,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (context, error, stackTrace) => errorPlaceholder,
+        ),
+      );
+    }
+
     return InteractiveViewer(
       minScale: 1.0,
       maxScale: 4.0,
@@ -291,14 +312,7 @@ class _OriginalBookReaderScreenState extends State<OriginalBookReaderScreen> {
           file,
           fit: BoxFit.contain,
           filterQuality: FilterQuality.high,
-          errorBuilder: (context, error, stackTrace) => Container(
-            height: 300,
-            alignment: Alignment.center,
-            child: Text(
-              'Page ${index + 1} unavailable',
-              style: const TextStyle(color: Colors.white54),
-            ),
-          ),
+          errorBuilder: (context, error, stackTrace) => errorPlaceholder,
         ),
       ),
     );

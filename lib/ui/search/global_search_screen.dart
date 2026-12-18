@@ -8,7 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/novel.dart';
 import '../../core/services/epub_service.dart';
 import '../../core/services/global_search_controller.dart';
+import '../../core/services/local_novel_index_service.dart';
 import '../../core/utils/http_client_factory.dart';
+import '../../extractors/novel_source.dart';
 import '../../data/download_service.dart';
 import '../../providers/library_provider.dart';
 import '../browse/browse_screen.dart';
@@ -78,6 +80,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     super.initState();
     _searchController = GlobalSearchController();
     _loadRecentSearches();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final libNovels = context.read<LibraryProvider>().novels;
+      LocalNovelIndexService.instance.initialize(libraryNovels: libNovels).then((_) {
+        if (mounted) setState(() {});
+      });
+    });
 
     _focusNode.addListener(() {
       if (_focusNode.hasFocus && _hasSubmitted) {
@@ -165,7 +174,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     }
   }
 
-  void _executeSearch(String query, {GlobalSearchScope? scope}) {
+  void _executeSearch(String query, {GlobalSearchScope? scope, List<NovelSource>? targetSources}) {
     final clean = query.trim();
     if (clean.isEmpty) return;
     _debounceTimer?.cancel();
@@ -182,9 +191,31 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     ];
     _searchController.search(
       clean,
+      targetSources: targetSources,
       scope: activeScope,
       localNovels: localNovels,
     );
+  }
+
+  void _openIndexedEntry(LocalNovelIndexEntry entry, {String? preferredSourceId}) {
+    final sourceId = preferredSourceId ?? entry.sources.keys.first;
+    final storedUrl = entry.sources[sourceId];
+    if (storedUrl == null) {
+      _executeSearch(entry.title);
+      return;
+    }
+    final resolvedUrl = entry.resolveUrl(sourceId, storedUrl);
+    final novel = Novel(
+      id: '${sourceId}_${resolvedUrl.hashCode}',
+      title: entry.title,
+      author: entry.author.isNotEmpty ? entry.author : 'Unknown',
+      coverUrl: '',
+      description: '',
+      sourceUrl: resolvedUrl,
+      sourceId: sourceId,
+    );
+    _saveRecentSearch(entry.title);
+    _openNovel(novel);
   }
 
   void _openNovel(Novel novel) {
@@ -455,15 +486,20 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         .where((s) => s.toLowerCase().contains(lowerQuery))
         .toList();
 
-    // 2. Library & Catalog matches
+    // 2. Local Multi-Source Index matches (instant, 0 network requests)
+    final indexedMatches = LocalNovelIndexService.instance.searchSuggestions(query, limit: 12);
+    final indexedNorms = indexedMatches.map((e) => e.normalizedTitle).toSet();
+
+    // 3. Fallback Library & Popular Seed matches not already in indexedMatches
     final libraryTitles = context.watch<LibraryProvider>().novels.map((n) => n.title).toList();
     final allCandidates = <String>{..._popularSuggestions, ...libraryTitles};
     final matchingCatalog = allCandidates
         .where((s) =>
             s.toLowerCase().contains(lowerQuery) &&
             !matchingHistory.any((h) => h.toLowerCase() == s.toLowerCase()) &&
+            !indexedNorms.contains(GlobalSearchController.normalizeTitle(s)) &&
             s.toLowerCase() != lowerQuery)
-        .take(15)
+        .take(8)
         .toList();
 
     return ListView(
@@ -523,6 +559,82 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             onTap: () {
               _textController.text = item;
               _executeSearch(item);
+            },
+          );
+        }),
+
+        // Local Multi-Source Index matches with source badges
+        ...indexedMatches.map((entry) {
+          final sources = LocalNovelIndexService.instance.resolveSources(entry);
+          return ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+            leading: const Icon(Icons.bolt_rounded, color: Color(0xFF10B981), size: 20),
+            title: _buildHighlightedText(entry.title, query),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (entry.author.isNotEmpty)
+                    Text(
+                      entry.author,
+                      style: const TextStyle(fontSize: 11, color: Colors.white54),
+                    ),
+                  ...sources.take(4).map((src) {
+                    return InkWell(
+                      onTap: () => _openIndexedEntry(entry, preferredSourceId: src.id),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6C5CE7).withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: const Color(0xFF8B5CF6).withValues(alpha: 0.45),
+                            width: 0.7,
+                          ),
+                        ),
+                        child: Text(
+                          src.name,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Color(0xFFA78BFA),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                  if (sources.length > 4)
+                    Text(
+                      '+${sources.length - 4}',
+                      style: const TextStyle(fontSize: 10, color: Colors.white38),
+                    ),
+                ],
+              ),
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.north_west_rounded, size: 18, color: Colors.white38),
+              tooltip: 'Insert into search bar',
+              onPressed: () {
+                _textController.text = entry.title;
+                _textController.selection = TextSelection.fromPosition(
+                  TextPosition(offset: entry.title.length),
+                );
+                setState(() {});
+              },
+            ),
+            onTap: () {
+              _textController.text = entry.title;
+              if (sources.length == 1) {
+                _openIndexedEntry(entry, preferredSourceId: sources.first.id);
+              } else if (sources.isNotEmpty) {
+                _executeSearch(entry.title, targetSources: sources);
+              } else {
+                _executeSearch(entry.title);
+              }
             },
           );
         }),

@@ -29,6 +29,7 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
   _UpdateState _state = _UpdateState.checking;
   AppReleaseInfo? _release;
   String? _errorMessage;
+  String _installedVersion = AppUpdateService.currentVersion;
 
   double _downloadProgress = 0.0;
   int _bytesReceived = 0;
@@ -42,7 +43,10 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
   }
 
   Future<void> _checkForUpdates() async {
+    final installedVersion = await AppUpdateService.getCurrentVersion();
+    if (!mounted) return;
     setState(() {
+      _installedVersion = installedVersion;
       _state = _UpdateState.checking;
       _errorMessage = null;
     });
@@ -59,7 +63,7 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
     }
 
     _release = release;
-    final isNewer = AppUpdateService.isUpdateAvailable(release.tagName);
+    final isNewer = AppUpdateService.isUpdateAvailable(release.tagName, current: _installedVersion);
 
     setState(() {
       _state = isNewer ? _UpdateState.updateAvailable : _UpdateState.upToDate;
@@ -178,8 +182,8 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 28),
       child: Column(
-        children: const [
-          SizedBox(
+        children: [
+          const SizedBox(
             width: 48,
             height: 48,
             child: CircularProgressIndicator(
@@ -187,15 +191,15 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
               valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF8B5CF6)),
             ),
           ),
-          SizedBox(height: 20),
-          Text(
+          const SizedBox(height: 20),
+          const Text(
             'Checking for Updates...',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
-            'Comparing local build (v${AppUpdateService.currentVersion}) against GitHub Releases',
-            style: TextStyle(fontSize: 13, color: Colors.white54),
+            'Comparing local build (v$_installedVersion) against GitHub Releases',
+            style: const TextStyle(fontSize: 13, color: Colors.white54),
             textAlign: TextAlign.center,
           ),
         ],
@@ -231,7 +235,7 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
             border: Border.all(color: Colors.white12),
           ),
           child: Text(
-            'Novels World v${AppUpdateService.currentVersion}',
+            'Novels World v$_installedVersion',
             style: const TextStyle(color: Color(0xFFA78BFA), fontWeight: FontWeight.bold, fontSize: 13),
           ),
         ),
@@ -288,7 +292,7 @@ class _UpdateModalContentState extends State<_UpdateModalContent> {
                   Row(
                     children: [
                       Text(
-                        'v${AppUpdateService.currentVersion}',
+                        'v$_installedVersion',
                         style: const TextStyle(fontSize: 13, color: Colors.white54),
                       ),
                       const Padding(

@@ -67,13 +67,32 @@ class AppReleaseInfo {
 /// Service to query GitHub releases, detect updates, stream APK downloads,
 /// and trigger the native Android in-app installer.
 class AppUpdateService {
-  static const String currentVersion = '1.5.1';
+  /// Fallback version matching pubspec.yaml when native platform info is unavailable.
+  static const String currentVersion = '1.8.2';
   static const String repoOwner = 'AdityaPatra-dev';
   static const String repoName = 'Novels-World';
   static const String _latestReleaseApiUrl =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';
 
   static const MethodChannel _channel = MethodChannel('com.novelsworld.novels_world/app_updater');
+  static String? _cachedVersion;
+
+  /// Resolves the installed app version dynamically from Android PackageInfo
+  /// (falling back to [currentVersion] on desktop/web/tests).
+  static Future<String> getCurrentVersion() async {
+    if (_cachedVersion != null) return _cachedVersion!;
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final version = await _channel.invokeMethod<String>('getAppVersion');
+        if (version != null && version.trim().isNotEmpty) {
+          _cachedVersion = version.trim().split('+').first;
+          return _cachedVersion!;
+        }
+      } catch (_) {}
+    }
+    _cachedVersion = currentVersion;
+    return currentVersion;
+  }
 
   /// Compares two semver strings (e.g. "v1.3.0" vs "1.2.0" or "1.4.0+4").
   /// Returns:

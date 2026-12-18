@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../core/services/local_novel_index_service.dart';
 import '../data/download_service.dart';
+import '../providers/library_provider.dart';
 import 'library/library_screen.dart';
 import 'browse/browse_screen.dart';
 import 'downloads/downloads_screen.dart';
@@ -18,6 +20,16 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0; // Default to Browse as the first tab of the application
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final libraryNovels = context.read<LibraryProvider>().novels;
+      LocalNovelIndexService.instance.initialize(libraryNovels: libraryNovels);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

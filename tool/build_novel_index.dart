@@ -167,8 +167,8 @@ Future<List<String>> _collectPopularBookTitles() async {
     // 1. OpenLibrary Yearly Trending Books (modern bestsellers & most-read)
     try {
       final res = await client
-          .get(Uri.parse('https://openlibrary.org/trending/yearly.json?limit=100'))
-          .timeout(const Duration(seconds: 12));
+          .get(Uri.parse('https://openlibrary.org/trending/yearly.json?limit=250'))
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final works = data['works'] as List<dynamic>? ?? const [];
@@ -180,27 +180,29 @@ Future<List<String>> _collectPopularBookTitles() async {
       }
     } catch (_) {}
 
-    // 2. OpenLibrary Classic Literature Subject (old, most-read classics)
-    try {
-      final res = await client
-          .get(Uri.parse('https://openlibrary.org/subjects/classic_literature.json?limit=50'))
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        final works = data['works'] as List<dynamic>? ?? const [];
-        for (final w in works) {
-          if (w is Map<String, dynamic> && w['title'] is String) {
-            addTitle(w['title'] as String);
+    // 2. OpenLibrary Classic Literature & Sci-Fi/Fantasy Subjects
+    for (final subject in ['classic_literature', 'science_fiction', 'fantasy']) {
+      try {
+        final res = await client
+            .get(Uri.parse('https://openlibrary.org/subjects/$subject.json?limit=100'))
+            .timeout(const Duration(seconds: 15));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body) as Map<String, dynamic>;
+          final works = data['works'] as List<dynamic>? ?? const [];
+          for (final w in works) {
+            if (w is Map<String, dynamic> && w['title'] is String) {
+              addTitle(w['title'] as String);
+            }
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     // 3. Gutendex Most Downloaded Public-Domain Classics
     try {
       final res = await client
           .get(Uri.parse('https://gutendex.com/books?sort=popular'))
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final results = data['results'] as List<dynamic>? ?? const [];
@@ -215,7 +217,7 @@ Future<List<String>> _collectPopularBookTitles() async {
     client.close();
   }
 
-  return titlesByNorm.values.take(200).toList();
+  return titlesByNorm.values.take(500).toList();
 }
 
 Future<void> _crawlSource(
@@ -310,8 +312,8 @@ void main() {
 
   test('Build compressed multi-source novel index', () async {
     final env = Platform.environment;
-    final popularPages = int.tryParse(env['INDEX_POPULAR_PAGES'] ?? '') ?? 5;
-    final latestPages = int.tryParse(env['INDEX_LATEST_PAGES'] ?? '') ?? 3;
+    final popularPages = int.tryParse(env['INDEX_POPULAR_PAGES'] ?? '') ?? 50;
+    final latestPages = int.tryParse(env['INDEX_LATEST_PAGES'] ?? '') ?? 15;
     final concurrency = int.tryParse(env['INDEX_CONCURRENCY'] ?? '') ?? 8;
     final limitSources = int.tryParse(env['INDEX_LIMIT_SOURCES'] ?? '');
     const requestTimeout = Duration(seconds: 10);
@@ -403,5 +405,5 @@ void main() {
       '(${(gzBytes.length / 1024).toStringAsFixed(1)} KB gzipped)',
     );
     expect(entries, isNotEmpty);
-  }, timeout: const Timeout(Duration(minutes: 15)));
+  }, timeout: const Timeout(Duration(minutes: 45)));
 }

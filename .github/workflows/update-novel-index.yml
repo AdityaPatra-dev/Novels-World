@@ -9,11 +9,11 @@ on:
       popular_pages:
         description: 'Popular pages per source (2x for top/favourite sources)'
         required: false
-        default: '5'
+        default: '50'
       latest_pages:
         description: 'Newly updated pages per source'
         required: false
-        default: '3'
+        default: '15'
 
 permissions:
   contents: write
@@ -22,6 +22,7 @@ jobs:
   build-index:
     name: Build & Publish Novel Search Index
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,8 +38,8 @@ jobs:
 
       - name: Crawl all sources and build compressed index
         env:
-          INDEX_POPULAR_PAGES: ${{ github.event.inputs.popular_pages || '5' }}
-          INDEX_LATEST_PAGES: ${{ github.event.inputs.latest_pages || '3' }}
+          INDEX_POPULAR_PAGES: ${{ github.event.inputs.popular_pages || '50' }}
+          INDEX_LATEST_PAGES: ${{ github.event.inputs.latest_pages || '15' }}
           INDEX_CONCURRENCY: '10'
         run: flutter test tool/build_novel_index.dart
 

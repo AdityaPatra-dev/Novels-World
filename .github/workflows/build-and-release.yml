@@ -70,17 +70,26 @@ jobs:
             test/book_download_pipeline_test.dart \
             test/widget_test.dart
 
-      - name: Build Android Release APK
-        run: flutter build apk --release --android-skip-build-dependency-validation
+      - name: Build Android Release APK, Split APKs & AAB
+        run: |
+          flutter build apk --release --android-skip-build-dependency-validation
+          flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
+          flutter build appbundle --release --android-skip-build-dependency-validation
 
-      - name: Package Android Artifact
-        run: cp build/app/outputs/flutter-apk/app-release.apk Novels-World-Android.apk
+      - name: Package Android Artifacts
+        run: |
+          mkdir -p android-out
+          cp build/app/outputs/flutter-apk/app-release.apk android-out/Novels-World-Android.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk android-out/Novels-World-Android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk android-out/Novels-World-Android-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk android-out/Novels-World-Android-x86_64.apk
+          cp build/app/outputs/bundle/release/app-release.aab android-out/Novels-World-Android.aab
 
-      - name: Upload Android APK
+      - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: novels-world-android-apk
-          path: Novels-World-Android.apk
+          path: android-out/*
           retention-days: 14
 
   build-linux:
@@ -110,14 +119,64 @@ jobs:
       - name: Build Linux Desktop Bundle
         run: flutter build linux --release
 
-      - name: Compress Linux Bundle
-        run: tar -czvf Novels-World-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
+      - name: Package Linux Bundle (.tar.gz, .deb, .rpm, .AppImage)
+        run: |
+          mkdir -p linux-out
+          tar -czvf linux-out/Novels-World-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
 
-      - name: Upload Linux Artifact
+          # Build .deb and .rpm via nfpm
+          NFPM_VER="2.41.1"
+          curl -sSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VER}/nfpm_${NFPM_VER}_Linux_x86_64.tar.gz" | tar -xz -C /tmp nfpm
+          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          cat << 'EOF' > /tmp/nfpm.yaml
+          name: "novels-world"
+          arch: "amd64"
+          platform: "linux"
+          version: "${VERSION}"
+          section: "utils"
+          priority: "optional"
+          maintainer: "Aditya Patra <adityapatra@users.noreply.github.com>"
+          description: "Offline web novel reader with 31+ sources & multi-engine neural TTS"
+          homepage: "https://github.com/AdityaPatra-dev/Novels-World"
+          contents:
+            - src: ./build/linux/x64/release/bundle/
+              dst: /opt/novels-world
+            - src: /opt/novels-world/novels_world
+              dst: /usr/local/bin/novels-world
+              type: symlink
+          EOF
+          VERSION="${VER}" /tmp/nfpm pkg -p deb -f /tmp/nfpm.yaml -t "linux-out/Novels-World-Linux-x64.deb"
+          VERSION="${VER}" /tmp/nfpm pkg -p rpm -f /tmp/nfpm.yaml -t "linux-out/Novels-World-Linux-x64.rpm"
+
+          # Build .AppImage
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -r build/linux/x64/release/bundle/* AppDir/usr/bin/
+          cat << 'EOF' > AppDir/AppRun
+          #!/usr/bin/env bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          exec "${HERE}/usr/bin/novels_world" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          cat << 'EOF' > AppDir/novels-world.desktop
+          [Desktop Entry]
+          Name=Novels World
+          Exec=novels_world
+          Icon=novels-world
+          Type=Application
+          Categories=Utility;
+          EOF
+          cp AppDir/novels-world.desktop AppDir/usr/share/applications/
+          python3 -c "import zlib, struct; w,h=64,64; raw=b''.join(b'\x00'+b'\x3b\x82\xf6\xff'*w for _ in range(h)); chunk=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff); png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''); open('AppDir/novels-world.png','wb').write(png)"
+          cp AppDir/novels-world.png AppDir/usr/share/icons/hicolor/256x256/apps/novels-world.png
+          curl -sSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /tmp/appimagetool AppDir "linux-out/Novels-World-Linux-x64.AppImage"
+
+      - name: Upload Linux Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: novels-world-linux-x64
-          path: Novels-World-Linux-x64.tar.gz
+          path: linux-out/*
           retention-days: 14
 
   build-windows:
@@ -142,15 +201,42 @@ jobs:
       - name: Build Windows Desktop
         run: flutter build windows --release
 
-      - name: Compress Windows Bundle
+      - name: Package Windows Bundle (.zip & Setup .exe)
         shell: pwsh
-        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath Novels-World-Windows-x64.zip
+        run: |
+          New-Item -ItemType Directory -Force -Path windows-out | Out-Null
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath windows-out\Novels-World-Windows-x64.zip
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) { choco install innosetup -y; $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          $iss = @"
+          [Setup]
+          AppName=Novels World
+          AppVersion=1.8.3
+          DefaultDirName={autopf}\Novels World
+          DefaultGroupName=Novels World
+          OutputDir=windows-out
+          OutputBaseFilename=Novels-World-Windows-x64-Setup
+          Compression=lzma2
+          SolidCompression=yes
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          [Files]
+          Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{group}\Novels World"; Filename: "{app}\novels_world.exe"
+          Name: "{autodesktop}\Novels World"; Filename: "{app}\novels_world.exe"
+          "@
+          Set-Content -Path installer.iss -Value $iss
+          & $iscc installer.iss
 
-      - name: Upload Windows Artifact
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: novels-world-windows-x64
-          path: Novels-World-Windows-x64.zip
+          path: windows-out/*
           retention-days: 14
 
   build-macos-ios:
@@ -177,16 +263,28 @@ jobs:
       - name: Build macOS Release
         run: flutter build macos --release
 
-      - name: Compress macOS Bundle
+      - name: Package macOS (.zip & .dmg)
         run: |
+          mkdir -p apple-out dmg-stage
           cd build/macos/Build/Products/Release
-          zip -r ../../../../../Novels-World-macOS-Universal.zip *.app
+          zip -r ../../../../../apple-out/Novels-World-macOS-Universal.zip *.app
+          cd ../../../../..
+          cp -R build/macos/Build/Products/Release/*.app dmg-stage/
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "Novels World" -srcfolder dmg-stage -ov -format UDZO apple-out/Novels-World-macOS-Universal.dmg
 
-      - name: Upload macOS Artifact
+      - name: Build & Package iOS Unsigned IPA
+        run: |
+          flutter build ios --release --no-codesign
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -r apple-out/Novels-World-iOS-unsigned.ipa Payload
+
+      - name: Upload macOS & iOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: novels-world-macos
-          path: Novels-World-macOS-Universal.zip
+          path: apple-out/*
           retention-days: 14
 
   publish-release:
@@ -222,6 +320,7 @@ jobs:
         run: |
           mkdir -p final-release
           find release-artifacts/ -type f -exec cp {} final-release/ \;
+          (cd final-release && sha256sum * > SHA256SUMS)
           ls -la final-release/
 
       - name: Create Multi-Platform GitHub Release
